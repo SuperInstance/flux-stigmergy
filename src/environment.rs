@@ -27,10 +27,10 @@ impl SharedEnvironment {
         idx
     }
 
-    /// Read a trace by exact key (increments read count).
+    /// Read the most recently deposited trace with this key (counts the read).
     pub fn read(&mut self, key: &str) -> Option<&Trace> {
-        self.traces.iter_mut().find(|t| t.key == key).map(|t| {
-            t.reads += 1;
+        self.traces.iter_mut().rfind(|t| t.key == key).map(|t| {
+            t.reads = t.reads.saturating_add(1);
             &*t
         })
     }
@@ -42,63 +42,71 @@ impl SharedEnvironment {
             .filter(|t| t.key.starts_with(prefix))
             .take(max)
             .map(|t| {
-                t.reads += 1;
+                t.reads = t.reads.saturating_add(1);
                 &*t
             })
             .collect()
     }
 
-    /// Modify a trace's value and add to its strength. Only the author can modify.
-    pub fn modify(
-        &mut self,
-        author: u16,
-        key: &str,
-        new_value: &str,
-        strength_add: u32,
-    ) -> bool {
-        if let Some(t) = self.traces.iter_mut().find(|t| t.key == key) {
-            if t.author_id != author {
-                return false;
-            }
+    /// Modify the author's most recent trace with this key and add to its
+    /// strength (capped at 1000). Returns false if the author has none.
+    pub fn modify(&mut self, author: u16, key: &str, new_value: &str, strength_add: u32) -> bool {
+        let found = self
+            .traces
+            .iter_mut()
+            .rfind(|t| t.key == key && t.author_id == author);
+        if let Some(t) = found {
             t.value = new_value.to_string();
-            t.strength = (t.strength as u32 + strength_add).min(1000);
+            t.strength = t.strength.saturating_add(strength_add).min(1000);
             true
         } else {
             false
         }
     }
 
-    /// Erase a trace by key. Only the author can erase their own traces.
+    /// Erase all of the author's traces with this key. Returns false if there
+    /// were none.
     pub fn erase(&mut self, author: u16, key: &str) -> bool {
-        if let Some(pos) = self.traces.iter().position(|t| t.key == key && t.author_id == author)
-        {
-            self.traces.remove(pos);
-            true
-        } else {
-            false
-        }
+        let before = self.traces.len();
+        self.traces
+            .retain(|t| !(t.key == key && t.author_id == author));
+        self.traces.len() < before
     }
 
-    /// Apply exponential decay to all traces. Returns number removed by GC.
+    /// Apply exponential decay up to `now`, then remove traces weaker than
+    /// `min_strength`. Returns the number removed.
+    ///
+    /// Each trace decays only for the time since it was last decayed (or since
+    /// its timestamp), and each read adds `read_boost` once. A `now` earlier
+    /// than that time causes no decay. Returns `None`, changing nothing, if
+    /// `half_life_secs` is zero or `read_boost` is negative or not finite.
     pub fn decay(
         &mut self,
         half_life_secs: u64,
         read_boost: f64,
         min_strength: u32,
         now: u64,
-    ) -> usize {
-        let lambda = 0.6931471805599453 / (half_life_secs as f64); // ln(2)
-        let before = self.traces.len();
-
-        for t in &mut self.traces {
-            let age = (now - t.timestamp) as f64;
-            let decayed = (t.strength as f64) * (-lambda * age).exp();
-            let boosted = decayed + (t.reads as f64) * read_boost;
-            t.strength = (boosted.max(0.0) as u32).min(1000);
+    ) -> Option<usize> {
+        if half_life_secs == 0 || !read_boost.is_finite() || read_boost < 0.0 {
+            return None;
         }
 
-        self.traces.retain(|t| t.strength >= min_strength);
-        before - self.traces.len()
+        for t in &mut self.traces {
+            // `strength` was changed since the last decay: start from it.
+            if t.strength != whole(t.decay.exact) {
+                t.decay.exact = f64::from(t.strength.min(1000));
+            }
+            let age = now.saturating_sub(t.decay.at) as f64;
+            let kept = 0.5f64.powf(age / half_life_secs as f64);
+            let new_reads = t.reads.saturating_sub(t.decay.reads);
+            let exact = t.decay.exact * kept + f64::from(new_reads) * read_boost;
+            t.decay.exact = exact.min(1000.0);
+            t.decay.at = t.decay.at.max(now);
+            t.decay.reads = t.reads;
+            t.strength = whole(t.decay.exact);
+        }
+
+        Some(self.gc(min_strength))
     }
 
     /// Remove traces with strength below threshold.
@@ -110,12 +118,18 @@ impl SharedEnvironment {
 
     /// Get all traces by a specific author.
     pub fn by_author(&self, author_id: u16) -> Vec<&Trace> {
-        self.traces.iter().filter(|t| t.author_id == author_id).collect()
+        self.traces
+            .iter()
+            .filter(|t| t.author_id == author_id)
+            .collect()
     }
 
     /// Get all traces of a specific type.
     pub fn by_type(&self, trace_type: &TraceType) -> Vec<&Trace> {
-        self.traces.iter().filter(|t| &t.trace_type == trace_type).collect()
+        self.traces
+            .iter()
+            .filter(|t| &t.trace_type == trace_type)
+            .collect()
     }
 
     /// Get the n strongest traces.
@@ -160,4 +174,9 @@ impl SharedEnvironment {
             by_type,
         }
     }
+}
+
+/// Whole strength of an exact one, forgiving rounding error just below a whole.
+fn whole(exact: f64) -> u32 {
+    (exact + 1e-9) as u32
 }

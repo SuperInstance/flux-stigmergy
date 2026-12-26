@@ -6,7 +6,14 @@ fn full_lifecycle() {
     let mut env = SharedEnvironment::new();
 
     // Agent 1 deposits an info trace
-    env.deposit(Trace::new(1, "status:health", "ok", 0, 800, TraceType::Info));
+    env.deposit(Trace::new(
+        1,
+        "status:health",
+        "ok",
+        0,
+        800,
+        TraceType::Info,
+    ));
 
     // Agent 2 reads it
     let t = env.read("status:health").unwrap();
@@ -36,11 +43,32 @@ fn multi_agent_collaboration() {
     let mut env = SharedEnvironment::new();
 
     // Agent 1 leaves waypoints
-    env.deposit(Trace::new(1, "wp:hallway", "clear", 0, 600, TraceType::Waypoint));
-    env.deposit(Trace::new(1, "wp:exit", "blocked", 0, 700, TraceType::Waypoint));
+    env.deposit(Trace::new(
+        1,
+        "wp:hallway",
+        "clear",
+        0,
+        600,
+        TraceType::Waypoint,
+    ));
+    env.deposit(Trace::new(
+        1,
+        "wp:exit",
+        "blocked",
+        0,
+        700,
+        TraceType::Waypoint,
+    ));
 
     // Agent 2 leaves a warning
-    env.deposit(Trace::new(2, "alert:exit", "blocked", 0, 500, TraceType::Warning));
+    env.deposit(Trace::new(
+        2,
+        "alert:exit",
+        "blocked",
+        0,
+        500,
+        TraceType::Warning,
+    ));
 
     // Agent 3 reads waypoints
     let wps = env.read_all("wp:", 10);
@@ -71,7 +99,7 @@ fn decay_removes_weak_traces() {
     // lambda = ln(2)/1000 = 0.000693
     // weak: 20 * exp(-0.0693) ≈ 18.66
     // strong: 800 * exp(-0.0693) ≈ 746.5
-    let removed = env.decay(1000, 0.0, 19, 100);
+    let removed = env.decay(1000, 0.0, 19, 100).unwrap();
     assert_eq!(removed, 1, "Should have removed the weak trace");
 
     let remaining = env.stats().total_traces;
@@ -116,8 +144,19 @@ fn trace_type_partitioning() {
     env.deposit(Trace::new(1, "d", "4", 0, 100, TraceType::Waypoint));
     env.deposit(Trace::new(1, "e", "5", 0, 100, TraceType::Boundary));
 
-    for tt in &[TraceType::Info, TraceType::Warning, TraceType::Claim, TraceType::Waypoint, TraceType::Boundary] {
-        assert_eq!(env.by_type(tt).len(), 1, "Expected 1 trace of type {:?}", tt);
+    for tt in &[
+        TraceType::Info,
+        TraceType::Warning,
+        TraceType::Claim,
+        TraceType::Waypoint,
+        TraceType::Boundary,
+    ] {
+        assert_eq!(
+            env.by_type(tt).len(),
+            1,
+            "Expected 1 trace of type {:?}",
+            tt
+        );
     }
 
     let stats = env.stats();
@@ -161,7 +200,10 @@ fn read_boost_preserves_popular_traces() {
     env.decay(10, 50.0, 10, 100);
 
     // "popular" should survive, "unpopular" may not
-    assert!(env.read("popular").is_some(), "Popular trace should survive with read boost");
+    assert!(
+        env.read("popular").is_some(),
+        "Popular trace should survive with read boost"
+    );
 }
 
 /// Integration test: strength capping at 1000.
