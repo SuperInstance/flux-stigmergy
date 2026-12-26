@@ -99,7 +99,7 @@ fn decay_removes_weak_traces() {
     // lambda = ln(2)/1000 = 0.000693
     // weak: 20 * exp(-0.0693) ≈ 18.66
     // strong: 800 * exp(-0.0693) ≈ 746.5
-    let removed = env.decay(1000, 0.0, 19, 100);
+    let removed = env.decay(1000, 0.0, 19, 100).unwrap();
     assert_eq!(removed, 1, "Should have removed the weak trace");
 
     let remaining = env.stats().total_traces;

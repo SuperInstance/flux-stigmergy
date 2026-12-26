@@ -1,4 +1,9 @@
 [package]
 name = "flux-stigmergy"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
+license = "MIT"
+description = "Stigmergic communication for agents: keyed traces with strength and decay in a shared in-memory environment"
+repository = "https://github.com/SuperInstance/flux-stigmergy"
+readme = "README.md"
+exclude = ["MAINTENANCE.md", "for-fleet/", ".github/"]

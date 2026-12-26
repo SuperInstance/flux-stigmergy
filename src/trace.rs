@@ -18,6 +18,18 @@ pub struct Trace {
     pub strength: u32,
     pub reads: u32,
     pub trace_type: TraceType,
+    pub(crate) decay: DecayState,
+}
+
+/// What `SharedEnvironment::decay` last computed for a trace.
+#[derive(Debug, Clone)]
+pub(crate) struct DecayState {
+    /// Time the trace was last decayed to.
+    pub(crate) at: u64,
+    /// Strength with its fraction kept, so small steps do not add up to loss.
+    pub(crate) exact: f64,
+    /// Reads already turned into a boost.
+    pub(crate) reads: u32,
 }
 
 impl Trace {
@@ -29,19 +41,28 @@ impl Trace {
         strength: u32,
         trace_type: TraceType,
     ) -> Self {
+        let strength = strength.min(1000);
         Self {
             author_id,
             key: key.into(),
             value: value.into(),
             timestamp,
-            strength: strength.min(1000),
+            strength,
             reads: 0,
             trace_type,
+            decay: DecayState {
+                at: timestamp,
+                exact: f64::from(strength),
+                reads: 0,
+            },
         }
     }
 }
 
-/// A waypoint built by following a chain of trace references.
+/// A list of positions in a slice of traces.
+///
+/// Positions are not stable ids: after `erase`, `gc` or `decay` removes a
+/// trace, the positions of later traces change.
 #[derive(Debug, Clone)]
 pub struct Waypoint {
     pub path: Vec<usize>,

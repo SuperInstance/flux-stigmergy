@@ -1,3 +1,7 @@
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct ReadmeExamples;
+
 pub mod environment;
 pub mod trace;
 
@@ -76,7 +80,7 @@ mod tests {
         let mut env = SharedEnvironment::new();
         env.deposit(Trace::new(1, "old", "val", 1000, 1000, TraceType::Info));
         env.read("old"); // boost reads
-        let removed = env.decay(10, 50.0, 0, 1000); // half-life 10s, now=1000
+        let removed = env.decay(10, 50.0, 0, 1000).unwrap(); // half-life 10s
         assert_eq!(removed, 0); // still above min
     }
 
