@@ -49,13 +49,7 @@ impl SharedEnvironment {
     }
 
     /// Modify a trace's value and add to its strength. Only the author can modify.
-    pub fn modify(
-        &mut self,
-        author: u16,
-        key: &str,
-        new_value: &str,
-        strength_add: u32,
-    ) -> bool {
+    pub fn modify(&mut self, author: u16, key: &str, new_value: &str, strength_add: u32) -> bool {
         if let Some(t) = self.traces.iter_mut().find(|t| t.key == key) {
             if t.author_id != author {
                 return false;
@@ -70,7 +64,10 @@ impl SharedEnvironment {
 
     /// Erase a trace by key. Only the author can erase their own traces.
     pub fn erase(&mut self, author: u16, key: &str) -> bool {
-        if let Some(pos) = self.traces.iter().position(|t| t.key == key && t.author_id == author)
+        if let Some(pos) = self
+            .traces
+            .iter()
+            .position(|t| t.key == key && t.author_id == author)
         {
             self.traces.remove(pos);
             true
@@ -110,12 +107,18 @@ impl SharedEnvironment {
 
     /// Get all traces by a specific author.
     pub fn by_author(&self, author_id: u16) -> Vec<&Trace> {
-        self.traces.iter().filter(|t| t.author_id == author_id).collect()
+        self.traces
+            .iter()
+            .filter(|t| t.author_id == author_id)
+            .collect()
     }
 
     /// Get all traces of a specific type.
     pub fn by_type(&self, trace_type: &TraceType) -> Vec<&Trace> {
-        self.traces.iter().filter(|t| &t.trace_type == trace_type).collect()
+        self.traces
+            .iter()
+            .filter(|t| &t.trace_type == trace_type)
+            .collect()
     }
 
     /// Get the n strongest traces.

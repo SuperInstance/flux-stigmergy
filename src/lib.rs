@@ -27,7 +27,14 @@ mod tests {
     fn read_all_prefix() {
         let mut env = SharedEnvironment::new();
         env.deposit(Trace::new(1, "loc:door", "open", 100, 500, TraceType::Info));
-        env.deposit(Trace::new(1, "loc:window", "closed", 100, 500, TraceType::Info));
+        env.deposit(Trace::new(
+            1,
+            "loc:window",
+            "closed",
+            100,
+            500,
+            TraceType::Info,
+        ));
         env.deposit(Trace::new(1, "other", "x", 100, 500, TraceType::Info));
         let results = env.read_all("loc:", 10);
         assert_eq!(results.len(), 2);
@@ -127,8 +134,22 @@ mod tests {
     #[test]
     fn waypoint_build_and_follow() {
         let mut env = SharedEnvironment::new();
-        env.deposit(Trace::new(1, "wp:0", "start", 100, 800, TraceType::Waypoint));
-        env.deposit(Trace::new(1, "wp:1", "middle", 100, 600, TraceType::Waypoint));
+        env.deposit(Trace::new(
+            1,
+            "wp:0",
+            "start",
+            100,
+            800,
+            TraceType::Waypoint,
+        ));
+        env.deposit(Trace::new(
+            1,
+            "wp:1",
+            "middle",
+            100,
+            600,
+            TraceType::Waypoint,
+        ));
         env.deposit(Trace::new(1, "wp:2", "end", 100, 400, TraceType::Waypoint));
         let wp = Waypoint::from_trace_ids(1, vec![0, 1, 2]);
         let all_traces: Vec<Trace> = env.read_all("wp:", 10).into_iter().cloned().collect();

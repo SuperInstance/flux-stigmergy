@@ -66,9 +66,6 @@ impl Waypoint {
 
     /// Follow the waypoint path to retrieve traces from the environment.
     pub fn follow<'a>(&self, traces: &'a [Trace]) -> Vec<&'a Trace> {
-        self.path
-            .iter()
-            .filter_map(|&i| traces.get(i))
-            .collect()
+        self.path.iter().filter_map(|&i| traces.get(i)).collect()
     }
 }
