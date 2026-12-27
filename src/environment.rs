@@ -3,10 +3,14 @@ use crate::trace::{Trace, TraceType};
 /// Aggregate statistics about the shared environment.
 #[derive(Debug, Default)]
 pub struct Stats {
+    /// Number of traces currently stored.
     pub total_traces: usize,
+    /// Sum of every stored trace's `reads` counter.
     pub total_reads: u64,
+    /// Mean `strength` over stored traces; `0.0` when empty.
     pub avg_strength: f64,
-    pub by_type: [usize; 5], // Info, Warning, Claim, Waypoint, Boundary
+    /// Trace counts indexed `[Info, Warning, Claim, Waypoint, Boundary]`.
+    pub by_type: [usize; 5],
 }
 
 /// Shared environment where agents deposit and consume stigmergic traces.
@@ -16,18 +20,40 @@ pub struct SharedEnvironment {
 }
 
 impl SharedEnvironment {
+    /// An empty environment.
     pub fn new() -> Self {
         Self::default()
     }
 
-    /// Deposit a new trace into the environment.
+    /// All stored traces in deposit order (removals close gaps). The
+    /// position of a trace in this slice is what [`Self::deposit`] returned,
+    /// until something earlier is removed; it is the index space a
+    /// [`crate::Waypoint`] follows. Does not count as a read.
+    pub fn traces(&self) -> &[Trace] {
+        &self.traces
+    }
+
+    /// Number of stored traces.
+    pub fn len(&self) -> usize {
+        self.traces.len()
+    }
+
+    /// `true` iff no traces are stored.
+    pub fn is_empty(&self) -> bool {
+        self.traces.is_empty()
+    }
+
+    /// Append `trace` and return its current position in [`Self::traces`].
+    /// Never panics. Keys need not be unique; later deposits shadow earlier
+    /// ones for [`Self::read`].
     pub fn deposit(&mut self, trace: Trace) -> usize {
         let idx = self.traces.len();
         self.traces.push(trace);
         idx
     }
 
-    /// Read the most recently deposited trace with this key (counts the read).
+    /// The most recently deposited trace whose key equals `key` exactly,
+    /// incrementing its `reads` (saturating). `None` if no key matches.
     pub fn read(&mut self, key: &str) -> Option<&Trace> {
         self.traces.iter_mut().rfind(|t| t.key == key).map(|t| {
             t.reads = t.reads.saturating_add(1);
@@ -35,7 +61,10 @@ impl SharedEnvironment {
         })
     }
 
-    /// Read traces whose key starts with `prefix`, up to `max` results.
+    /// Up to `max` traces whose key starts with `prefix`, **oldest deposit
+    /// first** (unlike [`Self::read`]). Only the returned traces have their
+    /// `reads` incremented. `prefix = ""` matches all; `max = 0` returns
+    /// nothing and counts nothing.
     pub fn read_all(&mut self, prefix: &str, max: usize) -> Vec<&Trace> {
         self.traces
             .iter_mut()
@@ -109,14 +138,15 @@ impl SharedEnvironment {
         Some(self.gc(min_strength))
     }
 
-    /// Remove traces with strength below threshold.
+    /// Remove every trace with `strength < min_strength` (no decay applied);
+    /// returns how many were removed. `gc(0)` removes nothing.
     pub fn gc(&mut self, min_strength: u32) -> usize {
         let before = self.traces.len();
         self.traces.retain(|t| t.strength >= min_strength);
         before - self.traces.len()
     }
 
-    /// Get all traces by a specific author.
+    /// Traces whose `author_id` matches, deposit order. Not a read.
     pub fn by_author(&self, author_id: u16) -> Vec<&Trace> {
         self.traces
             .iter()
@@ -124,7 +154,7 @@ impl SharedEnvironment {
             .collect()
     }
 
-    /// Get all traces of a specific type.
+    /// Traces of the given type, deposit order. Not a read.
     pub fn by_type(&self, trace_type: &TraceType) -> Vec<&Trace> {
         self.traces
             .iter()
@@ -132,7 +162,8 @@ impl SharedEnvironment {
             .collect()
     }
 
-    /// Get the n strongest traces.
+    /// The `n` traces of highest `strength`; ties keep deposit order
+    /// (stable sort). O(t log t). Not a read.
     pub fn strongest(&self, n: usize) -> Vec<&Trace> {
         let mut refs: Vec<&Trace> = self.traces.iter().collect();
         refs.sort_by_key(|t| std::cmp::Reverse(t.strength));
@@ -140,7 +171,8 @@ impl SharedEnvironment {
         refs
     }
 
-    /// Get the n oldest traces.
+    /// The `n` traces of smallest `timestamp`; ties keep deposit order.
+    /// O(t log t). Not a read.
     pub fn oldest(&self, n: usize) -> Vec<&Trace> {
         let mut refs: Vec<&Trace> = self.traces.iter().collect();
         refs.sort_by_key(|t| t.timestamp);
@@ -148,7 +180,7 @@ impl SharedEnvironment {
         refs
     }
 
-    /// Get aggregate statistics.
+    /// Aggregate counts and mean strength. O(t). Not a read.
     pub fn stats(&self) -> Stats {
         let total_traces = self.traces.len();
         let total_reads: u64 = self.traces.iter().map(|t| t.reads as u64).sum();

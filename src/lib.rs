@@ -1,8 +1,9 @@
-#[cfg(doctest)]
-#[doc = include_str!("../README.md")]
-struct ReadmeExamples;
+#![doc = include_str!("../README.md")]
+#![warn(missing_docs)]
 
+/// [`SharedEnvironment`] and its [`environment::Stats`].
 pub mod environment;
+/// [`Trace`], [`TraceType`] and [`Waypoint`].
 pub mod trace;
 
 pub use environment::SharedEnvironment;
